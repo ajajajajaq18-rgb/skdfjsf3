@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>ENHYPEN Photocard List</title>
+
+<style>
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  background: #fff;
+}
+
+header {
+  padding: 14px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: bold;
+  border-bottom: 1px solid #eee;
+}
+
+/* 상단 컨트롤 */
+.controls {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+}
+
+.controls button {
+  flex: 1;
+  padding: 10px;
+  border: none;
+  border-radius: 10px;
+  background: #000;
+  color: #fff;
+  cursor: pointer;
+}
+
+/* 멤버 메뉴 */
+.menu {
+  display: flex;
+  overflow-x: auto;
+  gap: 8px;
+  padding: 10px;
+}
+
+.menu button {
+  padding: 6px 12px;
+  border-radius: 20px;
+  border: none;
+  background: #f2f2f2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.menu button.active {
+  background: #000;
+  color: #fff;
+}
+
+/* 검색 */
+.search {
+  padding: 10px;
+}
+
+.search input {
+  width: 100%;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #ddd;
+}
+
+/* 앨범 */
+.album {
+  padding: 14px;
+}
+
+.album h2 {
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+
+/* 포카 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.card {
+  cursor: pointer;
+}
+
+.card img {
+  width: 100%;
+  border-radius: 12px;
+}
+
+.card.owned img {
+  filter: blur(2px) brightness(0.7);
+}
+
+.card p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  text-align: center;
+  color: #555;
+}
+
+/* 수정모드 UI */
+.editor {
+  padding: 14px;
+  border-top: 1px solid #eee;
+}
+
+.editor input, .editor select {
+  width: 100%;
+  padding: 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  border: 1px solid #ddd;
+}
+
+.editor button {
+  width: 100%;
+  padding: 10px;
+  border: none;
+  border-radius: 10px;
+  background: #000;
+  color: #fff;
+  cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<header>ENHYPEN</header>
+
+<div class="controls">
+  <button onclick="toggleEdit()">앨범 수정</button>
+</div>
+
+<div class="menu" id="menu"></div>
+
+<div class="search">
+  <input id="search" placeholder="검색">
+</div>
+
+<div id="content"></div>
+
+<div class="editor" id="editor" style="display:none">
+  <h3>활동 / 앨범 추가</h3>
+  <input id="albumName" placeholder="활동명 / 앨범명">
+  <button onclick="addAlbum()">앨범 추가</button>
+
+  <hr>
+
+  <h3>포토카드 추가</h3>
+  <select id="albumSelect"></select>
+  <select id="memberSelect">
+    <option>정원</option>
+    <option>희승</option>
+    <option>제이</option>
+    <option>제이크</option>
+    <option>성훈</option>
+    <option>선우</option>
+    <option>니키</option>
+  </select>
+  <input type="file" id="imageInput">
+  <input id="memo" placeholder="메모 (예: 특전 / 앨범)">
+  <button onclick="addCard()">포카 추가</button>
+</div>
+
+<script>
+let editMode = false;
+let currentMember = "전체";
+
+const members = ["전체","정원","희승","제이","제이크","성훈","선우","니키"];
+let data = JSON.parse(localStorage.getItem("poca")) || [];
+
+const menu = document.getElementById("menu");
+members.forEach(m=>{
+  const b=document.createElement("button");
+  b.innerText=m;
+  if(m==="전체") b.classList.add("active");
+  b.onclick=()=>{
+    document.querySelectorAll(".menu button").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    currentMember=m;
+    render();
+  }
+  menu.appendChild(b);
+});
+
+function toggleEdit(){
+  editMode=!editMode;
+  document.getElementById("editor").style.display=editMode?"block":"none";
+  updateAlbumSelect();
+}
+
+function addAlbum(){
+  const name=document.getElementById("albumName").value;
+  if(!name) return;
+  data.push({name,cards:[]});
+  save();
+  render();
+  updateAlbumSelect();
+}
+
+function addCard(){
+  const file=document.getElementById("imageInput").files[0];
+  const memo=document.getElementById("memo").value;
+  const member=document.getElementById("memberSelect").value;
+  const albumIndex=document.getElementById("albumSelect").value;
+  if(!file) return;
+
+  const reader=new FileReader();
+  reader.onload=e=>{
+    data[albumIndex].cards.push({
+      img:e.target.result,
+      memo,
+      member,
+      owned:false
+    });
+    save();
+    render();
+  }
+  reader.readAsDataURL(file);
+}
+
+function updateAlbumSelect(){
+  const s=document.getElementById("albumSelect");
+  s.innerHTML="";
+  data.forEach((a,i)=>{
+    const o=document.createElement("option");
+    o.value=i;
+    o.innerText=a.name;
+    s.appendChild(o);
+  });
+}
+
+function render(){
+  const c=document.getElementById("content");
+  c.innerHTML="";
+  const keyword=document.getElementById("search").value.toLowerCase();
+
+  data.forEach(album=>{
+    const cards=album.cards.filter(card=>{
+      return (currentMember==="전체"||card.member===currentMember)
+      && (album.name.toLowerCase().includes(keyword)||card.memo.toLowerCase().includes(keyword));
+    });
+    if(cards.length===0) return;
+
+    const a=document.createElement("div");
+    a.className="album";
+    a.innerHTML=`<h2>${album.name}</h2>`;
+    const g=document.createElement("div");
+    g.className="grid";
+
+    cards.forEach(card=>{
+      const d=document.createElement("div");
+      d.className="card"+(card.owned?" owned":"");
+      d.innerHTML=`<img src="${card.img}"><p>${card.memo}</p>`;
+      d.onclick=()=>{
+        card.owned=!card.owned;
+        save();
+        render();
+      }
+      g.appendChild(d);
+    });
+
+    a.appendChild(g);
+    c.appendChild(a);
+  });
+}
+
+function save(){
+  localStorage.setItem("poca",JSON.stringify(data));
+}
+
+document.getElementById("search").oninput=render;
+
+render();
+</script>
+
+</body>
+</html>
